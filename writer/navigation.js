@@ -46,6 +46,11 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     const old=stored[id];
     keys[id]=Array.isArray(old)?[...new Set(old.filter(key=>typeof key==='string' && key))]:typeof old==='string' && old?[old]:[];
   }
+  ui.addEventListener('writer-settings-restored',()=>{
+    const sizes=pref('pane-zoom',{}),bindings=pref('cursor-keys',{});
+    for(const [el,name] of panes)setZoom(el,name,sizes[name]||100);
+    for(const id of Object.keys(actions))keys[id]=[bindings[id]||[]].flat();
+  },listener);
   function chord(e){return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.metaKey?'Meta':'',e.code].filter(Boolean).join('+');}
   desk.settingsMenu.querySelector('.commands').append(button('カーソルと削除キー…',()=>{
     const dlg=modal('カーソルと削除キー','<p>各操作の「＋追加」を押してキーを入力します。同じ操作に複数登録でき、登録済みのキーは × で個別に解除できます。英字キーには Ctrl または Alt を組み合わせます。移動時は Shift を加えると範囲を選択します。</p>');
@@ -82,11 +87,51 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
       render();row.append(list);dlg.querySelector('.cancel').before(row);
     }
   }));
+  // Empty editable divs have height but Chromium can skip them in line navigation.
+  function moveAcrossBlank(sel,line,down,extend){
+    const block=line.closest('.block');
+    const neighbor=down?block.nextElementSibling:block.previousElementSibling;
+    const target=neighbor?.querySelector(':scope > .text');
+    if(!target)return false;
+    const blank=t=>!t.textContent&&t.querySelectorAll('br').length<=1;
+    const fromBlank=blank(line),toBlank=blank(target);
+    if(!fromBlank&&!toBlank)return false;
+    const land=(node,offset)=>{
+      if(extend)sel.extend(node,offset);
+      else sel.collapse(node,offset);
+    };
+    if(!fromBlank){
+      // Let the browser resolve soft wraps and the affinity at a wrap boundary.
+      const node=sel.focusNode,offset=sel.focusOffset;
+      sel.modify(extend?'extend':'move',down?'forward':'backward','line');
+      if(line.contains(sel.focusNode)&&(node!==sel.focusNode||offset!==sel.focusOffset))return true;
+    }
+    if(toBlank)land(target,0);
+    else{
+      land(target,down?0:target.childNodes.length);
+      if(!down)sel.modify(extend?'extend':'move','backward','lineboundary');
+    }
+    const pos=target.ownerDocument.createRange();
+    pos.setStart(sel.focusNode,sel.focusOffset);pos.collapse(true);
+    const box=pos.getBoundingClientRect(),rect=box.height?box:target.getBoundingClientRect();
+    const viewport=scroll.getBoundingClientRect();
+    if(rect.top<viewport.top)scroll.scrollTop+=rect.top-viewport.top-5;
+    else if(rect.bottom>viewport.bottom)scroll.scrollTop+=rect.bottom-viewport.bottom+5;
+    return true;
+  }
   blocks.addEventListener('keydown',e=>{
     if(!available()||e.target!==blocks||e.isComposing||e.keyCode===229)return;
-    const value=chord(e),id=Object.keys(keys).find(k=>keys[k].includes(value));if(!id)return;
+    if(e.defaultPrevented)return;
+    const value=chord(e),id=Object.keys(keys).find(k=>keys[k].includes(value));
+    const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
+    if(!vertical)return;
     const sel=ui.getSelection(),r=edit.current(),line=textNode(sel.focusNode)?.closest('.text');
     if(!r||!line)return;
+    if((vertical==='up'||vertical==='down')&&(r.collapsed||e.shiftKey)&&
+       moveAcrossBlank(sel,line,vertical==='down',e.shiftKey)){
+      e.preventDefault();e.stopPropagation();return;
+    }
+    if(!id)return;
     const movement={left:['left','character'],right:['right','character'],up:['backward','line'],down:['forward','line'],
       home:['backward','lineboundary'],end:['forward','lineboundary'],paraHome:['backward','paragraphboundary'],paraEnd:['forward','paragraphboundary']};
     e.preventDefault();e.stopPropagation();
