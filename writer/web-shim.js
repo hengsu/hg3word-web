@@ -270,50 +270,114 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiSettingsUI);
   else aiSettingsUI();
 
-  // ---------- Selection AI button (Web edition fallback) ----------
+  // ---------- AI launcher button (Web edition fallback) ----------
   // Upstream shows its own floating selection toolbar (with 校正・書き換え)
-  // only when several focus/selection conditions line up, which touch
-  // selection on iPad does not satisfy, so the button never appears there.
-  // This shim button appears while text is selected and simply clicks the
-  // editor's own #ai button inside its shadow root, keeping the live
-  // selection by preventing the tap's default focus change.
-  function aiOpenButtonUI() {
+  // only when several focus/selection conditions line up; on iPad the
+  // editor's selection is not visible through the page's selection APIs,
+  // so neither that toolbar nor a selection-triggered button can appear.
+  // This always-visible button first tries the editor's own #ai dialog
+  // (when the live selection range is readable inside the shadow root);
+  // otherwise it opens the shim's own AI dialog, prefilled with the
+  // selected text when readable, or empty for paste-in.
+  function aiLauncherUI() {
     if (document.getElementById('hg3web-ai-open')) return;
     const btn = document.createElement('button');
     btn.id = 'hg3web-ai-open';
     btn.type = 'button';
     btn.textContent = '校正・書き換え';
     btn.title = '選択した文章をAIで校正・書き換え・質問（Web版）';
-    btn.hidden = true;
     btn.style.cssText = 'position:fixed;right:10px;bottom:52px;z-index:2147483647;padding:8px 14px;border-radius:999px;border:1px solid #11684f;background:#11684f;color:#fff;font:14px system-ui;cursor:pointer;box-shadow:0 2px 6px #0003';
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
       const host = document.getElementById('ascii-writer');
-      const ai = host?.shadowRoot?.querySelector('#ai');
-      if (ai) ai.click();
-      else btn.hidden = true;
+      const root = host?.shadowRoot;
+      let readableRange = false, selectedText = '';
+      for (const sel of [root?.getSelection?.(), window.getSelection()]) {
+        if (!sel || !sel.rangeCount) continue;
+        if (!selectedText && sel.toString().trim()) selectedText = sel.toString();
+        const r = sel.getRangeAt(0);
+        if (!r.collapsed && root && r.commonAncestorContainer?.getRootNode?.() === root) readableRange = true;
+      }
+      if (readableRange) {
+        const ai = root.querySelector('#ai');
+        if (ai) { ai.click(); return; }
+      }
+      aiNativeDialog(selectedText);
     });
     document.body.append(btn);
-    let queued = false;
-    const update = () => {
-      queued = false;
-      const host = document.getElementById('ascii-writer');
-      const root = host?.shadowRoot;
-      const sel = root?.getSelection?.() || window.getSelection();
-      let show = false;
-      if (sel && sel.rangeCount && !sel.isCollapsed && sel.toString().trim()) {
-        const node = sel.getRangeAt(0).commonAncestorContainer;
-        show = !root || node === host || node?.getRootNode?.() === root || host?.contains?.(node);
-      }
-      btn.hidden = !show;
-    };
-    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
-    document.addEventListener('selectionchange', queue);
-    document.addEventListener('pointerup', queue);
-    document.addEventListener('keyup', queue);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiOpenButtonUI);
-  else aiOpenButtonUI();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiLauncherUI);
+  else aiLauncherUI();
+
+  // Shim-native AI dialog: works on pasted or captured text. Proof
+  // proposals are shown for manual application; replace/view results can
+  // be copied. (Automatic application to the manuscript needs the
+  // editor's own dialog, which requires a readable live selection.)
+  function aiNativeDialog(prefill) {
+    document.getElementById('hg3web-ai-native')?.remove();
+    const dlg = document.createElement('div');
+    dlg.id = 'hg3web-ai-native';
+    dlg.style.cssText = 'position:fixed;right:10px;bottom:100px;z-index:2147483647;width:min(94vw,430px);max-height:82vh;overflow:auto;background:#fff;color:#22342f;border:1px solid #cbd6cf;border-radius:10px;box-shadow:0 4px 18px #0003;padding:14px;font:14px/1.6 system-ui';
+    dlg.innerHTML = '<strong>校正・書き換え（Web版AI）</strong>' +
+      '<label style="display:block;margin-top:8px">対象の文章<textarea id="hg3web-n-text" rows="6" style="width:100%;box-sizing:border-box;margin-top:2px;padding:6px" placeholder="本文で文章を選んでから開くと自動で入ります。入っていない場合は、本文でコピーして、ここに貼り付けてください。"></textarea></label>' +
+      '<label style="display:block;margin-top:8px">使い方<select id="hg3web-n-mode" style="width:100%;margin-top:2px;padding:6px">' +
+      '<option value="proof">校正案を表示</option><option value="replace">書き直す</option><option value="view">質問に答える</option></select></label>' +
+      '<label style="display:block;margin-top:8px">指示<input id="hg3web-n-prompt" style="width:100%;box-sizing:border-box;margin-top:2px;padding:6px"></label>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button id="hg3web-n-send" type="button" style="flex:1;padding:7px">送信</button>' +
+      '<button id="hg3web-n-close" type="button" style="padding:7px">閉じる</button></div>' +
+      '<div id="hg3web-n-result" style="margin-top:10px"></div>';
+    document.body.append(dlg);
+    const textEl = dlg.querySelector('#hg3web-n-text');
+    const modeEl = dlg.querySelector('#hg3web-n-mode');
+    const promptEl = dlg.querySelector('#hg3web-n-prompt');
+    const resultEl = dlg.querySelector('#hg3web-n-result');
+    const defaults = { proof: '校正してください', replace: '読みやすく書き直してください', view: '要点と気になる点を教えてください' };
+    textEl.value = prefill || '';
+    promptEl.value = defaults.proof;
+    modeEl.addEventListener('change', () => { promptEl.value = defaults[modeEl.value]; });
+    dlg.querySelector('#hg3web-n-close').addEventListener('click', () => dlg.remove());
+    dlg.querySelector('#hg3web-n-send').addEventListener('click', async () => {
+      const sendBtn = dlg.querySelector('#hg3web-n-send');
+      sendBtn.disabled = true;
+      resultEl.textContent = '回答を待っています…';
+      const reply = await writerAI({ type: 'writer-ai', provider: 'gemini', mode: modeEl.value, prompt: promptEl.value, text: textEl.value });
+      sendBtn.disabled = false;
+      resultEl.replaceChildren();
+      if (!reply || reply.error) { resultEl.textContent = reply?.error || '回答がありません。'; return; }
+      if (modeEl.value === 'proof') {
+        let edits = [];
+        try { edits = JSON.parse(reply.text.replace(/^```(?:json)?\s*|\s*```$/g, '')).edits || []; }
+        catch { resultEl.textContent = '校正結果を読み取れませんでした：' + reply.text.slice(0, 300); return; }
+        if (!edits.length) { resultEl.textContent = '修正案はありませんでした。'; return; }
+        const note = document.createElement('p');
+        note.style.cssText = 'color:#59645e;font-size:12px;margin:0 0 6px';
+        note.textContent = 'この画面からは本文へ自動で反映できないため、必要な箇所を本文で直してください。';
+        resultEl.append(note);
+        for (const e of edits) {
+          const item = document.createElement('div');
+          item.style.cssText = 'border-top:1px solid #e0e6e2;padding:6px 0';
+          item.innerHTML = '<div><s></s></div><div>→ <b></b></div><div style="color:#59645e;font-size:12px"></div>';
+          item.querySelector('s').textContent = e.before || '';
+          item.querySelector('b').textContent = e.after || '';
+          item.lastElementChild.textContent = e.reason || '';
+          resultEl.append(item);
+        }
+        return;
+      }
+      const body = document.createElement('div');
+      body.style.cssText = 'white-space:pre-wrap;border-top:1px solid #e0e6e2;padding-top:8px';
+      body.textContent = reply.text;
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = '結果をコピー';
+      copy.style.cssText = 'margin-top:8px;padding:6px 12px';
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(reply.text); copy.textContent = 'コピーしました'; }
+        catch { copy.textContent = 'コピーできませんでした（長押しで選択してください）'; }
+      });
+      resultEl.append(body, copy);
+    });
+  }
 
   // ---------- runtime.sendMessage ----------
   async function sendMessage(req) {
