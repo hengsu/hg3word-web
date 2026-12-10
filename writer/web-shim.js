@@ -229,13 +229,14 @@
     btn.type = 'button';
     btn.textContent = 'AI設定';
     btn.title = 'Web版のAI設定（Gemini APIキー）';
-    btn.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:9999;padding:6px 12px;border-radius:999px;border:1px solid #9db8ad;background:#ffffffdd;color:#20503f;font:13px system-ui;cursor:pointer;box-shadow:0 1px 4px #0002';
+    // The editor itself uses z-index up to 2147483600, so stay above it.
+    btn.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:2147483647;padding:6px 12px;border-radius:999px;border:1px solid #9db8ad;background:#ffffffdd;color:#20503f;font:13px system-ui;cursor:pointer;box-shadow:0 1px 4px #0002';
     btn.addEventListener('click', () => {
       const old = document.getElementById('hg3web-ai-dialog');
       if (old) { old.remove(); return; }
       const dlg = document.createElement('div');
       dlg.id = 'hg3web-ai-dialog';
-      dlg.style.cssText = 'position:fixed;right:10px;bottom:52px;z-index:9999;width:min(92vw,360px);background:#fff;color:#22342f;border:1px solid #cbd6cf;border-radius:10px;box-shadow:0 4px 18px #0003;padding:14px;font:14px/1.6 system-ui';
+      dlg.style.cssText = 'position:fixed;right:10px;bottom:52px;z-index:2147483647;width:min(92vw,360px);background:#fff;color:#22342f;border:1px solid #cbd6cf;border-radius:10px;box-shadow:0 4px 18px #0003;padding:14px;font:14px/1.6 system-ui';
       dlg.innerHTML = '<strong>Web版 AI設定（Gemini）</strong>' +
         '<label style="display:block;margin-top:8px">APIキー<input id="hg3web-ai-key" type="password" autocomplete="off" style="width:100%;box-sizing:border-box;margin-top:2px;padding:6px" placeholder="Google AI Studio のキー"></label>' +
         '<label style="display:block;margin-top:8px">モデル<select id="hg3web-ai-model" style="width:100%;margin-top:2px;padding:6px">' +
