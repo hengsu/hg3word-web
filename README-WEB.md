@@ -12,7 +12,8 @@
    - `chrome.storage.local` → localStorage、`chrome.storage.session` → メモリ
    - ポケット／共有クリップボード → IndexedDB（元の `worker.js` と同じDB名・構造）
    - 原稿の多重オープン防止ロック → localStorage（別タブ検出は15秒のハートビート方式）
-   - note連携・AI接続プログラム → 「Web版では使えない」旨を画面に返す
+   - note連携 → 「Web版では使えない」旨を画面に返す
+   - AI（writer-ai）→ Gemini API へ直接接続（2026-12-10 追加。下記「AI機能（Web版）」参照）
    - `showDirectoryPicker` 等の File System Access API → Safari未対応のため、理由を伝えるエラーを返す
 2. `writer/write.html`: 先頭に viewport メタ追加と `web-shim.js` の読み込み追加、タイトルに「（Web版）」を付記
 3. `index.html`（新規追加）: ルートから `writer/write.html` への転送
@@ -35,7 +36,7 @@
 
 - **evolve.js は読み込みません。** 本家 v0.41.0 は write.html の先頭で evolve.js を読み込み、「？」ボタンから PC 上の Claude Code を呼び出して HG3ワード自身を進化させる仕組み（HG3 Evolve）を動かしますが、これは PC 前提（Native Messaging／ローカル連携）のため、Web版ではファイル自体を取り込まず、write.html にも読み込み行を入れないことを Web版の仕様とします。「？」ボタンは Web版には表示されません
 - evolve-host／evolve.json（PC側の進化エンジン一式）は取り込みません
-- 資料検索の新しい検索先（GPT 高速／Gemini 高速／Gemini 無料枠）は、呼び出しが PC側のAI接続プログラム経由のため、Web版では従来どおり使えません（コードは本家のまま取り込んでありますが、実行時は「Web版では使えない」旨が表示されます）
+- 資料検索の新しい検索先（GPT 高速／Gemini 高速／Gemini 無料枠）のうち、Gemini 系は下記の Web版AI機能で置き換えました。GPT は Web版では使えません
 - 本文.md をフォルダーから直接開く外部編集は File System Access 前提のため Web版では使えません。.md の書き出し→ mini 等で編集 →取り込み、の往復をご利用ください
 
 ## GitHub Pages への置き方
@@ -48,7 +49,16 @@
 
 - 下書きは**その端末・そのブラウザーの中**（IndexedDB）に自動保存されます。GitHub への保存や端末間の同期はありません。Safari のサイトデータを消すと下書きも消えます。
 - 大切な原稿は「書き出し」（Word／Markdown／テキスト／投稿セットZIP）でファイルApp等に残してください。
-- 使えない機能: フォルダーへの直接保存、原稿タイムマシンのフォルダー検索、note／ASCII CMSへの直接投稿、PC側プログラムを使うAI校正・資料検索、音声入力（代わりに iPad キーボードの音声入力が使えます）。
+- 使えない機能: フォルダーへの直接保存、原稿タイムマシンのフォルダー検索、note／ASCII CMSへの直接投稿、音声入力（代わりに iPad キーボードの音声入力が使えます）。
+
+## AI機能（Web版、2026-12-10 追加）
+
+Web版の受け皿（web-shim.js）が、本家のAI接続プログラム（PC側）の代わりに **Gemini API へ直接接続**します。本体のファイルは無改変です。
+
+- 使い方: エディター画面右下の「AI設定」ボタンから、Google AI Studio の Gemini APIキーを入力します。キーは**その端末のブラウザーの中だけ**に保存され、Google の API 以外へは送られません
+- 使える機能: 校正（proof）、書き直し（replace）、選択範囲への質問（view）
+- 資料検索（research）: Gemini の検索連携（grounding）を使うため、検索連携の利用枠があるキーが必要です。無料枠のキーでは検索連携の枠が確保できず、現時点では使えません（校正などは無料枠で使えます）
+- 使えないもの: GPT（OpenAI キー未対応）、過去原稿との関連付けなど PC上の Ollama を使う機能（local-*）、Bing 読み取り方式のウェブ検索
 - 外部エディター連携は、ファイルのダウンロード→取り込み直しで代替してください。
 
 ## 状態

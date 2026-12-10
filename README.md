@@ -19,7 +19,7 @@
 
 - Chrome 拡張専用 API の受け皿（`writer/web-shim.js`）を追加し、保存先をブラウザー内（IndexedDB / localStorage）に置き換えています
 - Web版の仕様として、本家の `evolve.js`（自己進化機能）は読み込みません
-- フォルダーへの直接保存、note／CMS への直接投稿、PC側プログラムを使う AI 機能は、Web版では使えません
+- フォルダーへの直接保存、note／CMS への直接投稿は、Web版では使えません。AI は Gemini API への直接接続で校正・書き直し・質問が使えます（要 APIキー、README-WEB.md 参照）
 - スマホ版 mini は本家のものをそのまま収録しています
 
 ## 注意
