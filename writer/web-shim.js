@@ -270,6 +270,51 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiSettingsUI);
   else aiSettingsUI();
 
+  // ---------- Selection AI button (Web edition fallback) ----------
+  // Upstream shows its own floating selection toolbar (with 校正・書き換え)
+  // only when several focus/selection conditions line up, which touch
+  // selection on iPad does not satisfy, so the button never appears there.
+  // This shim button appears while text is selected and simply clicks the
+  // editor's own #ai button inside its shadow root, keeping the live
+  // selection by preventing the tap's default focus change.
+  function aiOpenButtonUI() {
+    if (document.getElementById('hg3web-ai-open')) return;
+    const btn = document.createElement('button');
+    btn.id = 'hg3web-ai-open';
+    btn.type = 'button';
+    btn.textContent = '校正・書き換え';
+    btn.title = '選択した文章をAIで校正・書き換え・質問（Web版）';
+    btn.hidden = true;
+    btn.style.cssText = 'position:fixed;right:10px;bottom:52px;z-index:2147483647;padding:8px 14px;border-radius:999px;border:1px solid #11684f;background:#11684f;color:#fff;font:14px system-ui;cursor:pointer;box-shadow:0 2px 6px #0003';
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const host = document.getElementById('ascii-writer');
+      const ai = host?.shadowRoot?.querySelector('#ai');
+      if (ai) ai.click();
+      else btn.hidden = true;
+    });
+    document.body.append(btn);
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const host = document.getElementById('ascii-writer');
+      const root = host?.shadowRoot;
+      const sel = root?.getSelection?.() || window.getSelection();
+      let show = false;
+      if (sel && sel.rangeCount && !sel.isCollapsed && sel.toString().trim()) {
+        const node = sel.getRangeAt(0).commonAncestorContainer;
+        show = !root || node === host || node?.getRootNode?.() === root || host?.contains?.(node);
+      }
+      btn.hidden = !show;
+    };
+    const queue = () => { if (!queued) { queued = true; requestAnimationFrame(update); } };
+    document.addEventListener('selectionchange', queue);
+    document.addEventListener('pointerup', queue);
+    document.addEventListener('keyup', queue);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', aiOpenButtonUI);
+  else aiOpenButtonUI();
+
   // ---------- runtime.sendMessage ----------
   async function sendMessage(req) {
     try {
